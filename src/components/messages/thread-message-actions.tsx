@@ -1,7 +1,7 @@
 "use client";
 
 import { createElement, useState } from "react";
-import { Ban, FileCode2, Forward, Info, Mail, MailOpen, MoreVertical, Note, Reply, ReplyAll, Star } from "@/components/icons";
+import { Ban, FileCode2, Forward, Mail, MailOpen, MoreVertical, Note, Reply, ReplyAll, Star } from "@/components/icons";
 import { useCompose } from "@/components/compose/compose-context";
 import { MessageSourceDialog } from "@/components/messages/message-source-dialog";
 import { MessageActionMenu, MessageActionMenuItem, MessageActionMenuSeparator } from "@/components/message-actions/action-menu";
@@ -9,13 +9,16 @@ import { getOwnAddressForMessage } from "@/app/(dashboard)/inbox/[messageId]/uti
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { confirmDestructive } from "@/components/ui/confirm-dialog";
 import {
 	blockMessageContact,
 	createForwardDraft,
 	createReplyDraft,
 	getMoveMessageActions,
 	getReplyRecipients,
+	canBlockSenderDomain,
+	getBlockErrorKey,
+	getSenderDomain,
 	getReplyThreading,
 	hasAdditionalRecipients,
 	runSingleMessageAction,
@@ -31,8 +34,6 @@ export function ThreadMessageActions({
 	ownAddress,
 	ownAddresses = [],
 	starOnly = false,
-	detailsOpen = false,
-	onToggleDetails,
 }: ThreadMessageActionsProps) {
 	const { t } = useLanguage();
 	const { openDraftComposer } = useCompose();
@@ -58,7 +59,7 @@ export function ThreadMessageActions({
 		setPending(true);
 		setError(null);
 		try {
-			setStarred((await toggleMessageStar(message.id)).starred);
+			setStarred((await toggleMessageStar(message.id, !starred)).starred);
 		} catch (nextError) {
 			setError(nextError instanceof Error ? nextError.message : t("message.error.star"));
 		} finally {
@@ -126,9 +127,25 @@ export function ThreadMessageActions({
 		setError(null);
 		try {
 			await blockMessageContact({ mailboxId, senderAddress: message.fromAddr });
-			await runSingleMessageAction(message.id, "trash");
+			await runSingleMessageAction(message.id, "trash", { undo: false });
 		} catch (nextError) {
 			setError(nextError instanceof Error ? nextError.message : t("message.error.block"));
+		} finally {
+			setPending(false);
+		}
+	}
+
+	async function onBlockDomain() {
+		const domain = getSenderDomain(message.fromAddr);
+		if (!mailboxId || !domain) return;
+		if (!await confirmDestructive(t("message.blockDomainConfirm", { domain }))) return;
+		setPending(true);
+		setError(null);
+		try {
+			await blockMessageContact({ mailboxId, senderAddress: message.fromAddr, scope: "domain" });
+			await runSingleMessageAction(message.id, "trash", { undo: false });
+		} catch (nextError) {
+			setError(t(getBlockErrorKey(nextError)));
 		} finally {
 			setPending(false);
 		}
@@ -137,28 +154,13 @@ export function ThreadMessageActions({
 	return (
 		<div className="flex items-center gap-0.5">
 			{error && <span role="alert" className="mr-1 max-w-32 truncate text-xs text-red-600" title={error}>{error}</span>}
-			{onToggleDetails && (
-				<Tooltip label={t("message.details")}>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						className={cn("h-8 w-8 px-0", detailsOpen && "bg-neutral-100 text-neutral-900")}
-						aria-label={t("message.details")}
-						aria-expanded={detailsOpen}
-						onClick={onToggleDetails}
-					>
-						<Info className="h-4 w-4" />
-					</Button>
-				</Tooltip>
-			)}
 			{notes && noteCount > 0 && (
 				<Tooltip label={t("note.count", { count: noteCount })}>
 					<Button
 						type="button"
-						variant="ghost"
-						size="sm"
-						className="h-8 gap-1 px-2 text-xs text-neutral-600"
+						variant="round"
+						size="round"
+						className="w-auto gap-1 px-2 text-neutral-600"
 						aria-label={t("note.count", { count: noteCount })}
 						onClick={() => notes.setOpen(true)}
 					>
@@ -170,9 +172,8 @@ export function ThreadMessageActions({
 			<Tooltip label={starred ? t("message.removeStar") : t("message.star")}>
 				<Button
 					type="button"
-					variant="ghost"
-					size="sm"
-					className="h-8 w-8 px-0"
+					variant="round"
+					size="round"
 					aria-label={starred ? t("message.removeStar") : t("message.star")}
 					aria-pressed={starred}
 					disabled={pending}
@@ -186,9 +187,8 @@ export function ThreadMessageActions({
 					<Tooltip label={t("message.reply")}>
 						<Button
 							type="button"
-							variant="ghost"
-							size="sm"
-							className="h-8 w-8 px-0"
+							variant="round"
+							size="round"
 							aria-label={t("message.reply")}
 							disabled={pending}
 							onClick={() => void onReply("reply")}
@@ -201,9 +201,8 @@ export function ThreadMessageActions({
 						trigger={
 							<Button
 								type="button"
-								variant="ghost"
-								size="sm"
-								className="h-8 w-8 px-0"
+								variant="round"
+								size="round"
 								aria-label={t("common.moreActions")}
 								disabled={pending}
 							>
@@ -252,6 +251,11 @@ export function ThreadMessageActions({
 								<MessageActionMenuItem icon={<Ban className="h-4 w-4" />} onSelect={() => void onBlock()}>
 									{t("message.blockContact")}
 								</MessageActionMenuItem>
+								{canBlockSenderDomain(message.fromAddr) && (
+									<MessageActionMenuItem icon={<Ban className="h-4 w-4" />} onSelect={() => void onBlockDomain()}>
+										{t("message.blockDomain")}
+									</MessageActionMenuItem>
+								)}
 							</>
 						)}
 					</MessageActionMenu>
