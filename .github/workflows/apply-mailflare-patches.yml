@@ -34,7 +34,9 @@ jobs:
             https://github.com/XSR1/mailflare/commit/967447de1c45c64a82efb324d14d1240eefa7271.patch \
             -o mailflare-patches.patch
 
-          git apply mailflare-patches.patch
+          # git apply mailflare-patches.patch
+          git apply --check --exclude=src/lib/licenses/paymug.ts mailflare-patches.patch
+          git apply --exclude=src/lib/licenses/paymug.ts mailflare-patches.patch
 
       - name: Create pull request
         uses: peter-evans/create-pull-request@v7
