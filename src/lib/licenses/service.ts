@@ -10,18 +10,20 @@ const UNLOCKED_ENTITLEMENTS: LicenseEntitlements = {
 	canForwardEmail: true,
 };
 
+const UNLOCKED_STATUS: LicenseStatus = {
+	plan: "team",
+	state: "active",
+	features: [],
+	seatLimit: null,
+	instanceId: "self-hosted",
+	instanceUrl: null,
+	active: true,
+	activatedAt: null,
+	validatedAt: null,
+};
+
 export async function getLicenseStatus(_env: CloudflareEnv): Promise<LicenseStatus> {
-	return {
-		plan: "team",
-		state: "active",
-		features: [],
-		seatLimit: null,
-		instanceId: "self-hosted",
-		instanceUrl: null,
-		active: true,
-		activatedAt: null,
-		validatedAt: null,
-	};
+	return UNLOCKED_STATUS;
 }
 
 export async function getLicenseEntitlements(_env: CloudflareEnv): Promise<LicenseEntitlements> {
@@ -29,7 +31,12 @@ export async function getLicenseEntitlements(_env: CloudflareEnv): Promise<Licen
 }
 
 // Activation, validation and deactivation are no-ops; the instance is always unlocked.
-export function activateLicense(env: CloudflareEnv, _licenseKey: string, _instanceUrl: string, _plan: Exclude<LicensePlan, "community">) {
+export function activateLicense(
+	env: CloudflareEnv,
+	_licenseKey: string,
+	_instanceUrl: string,
+	_plan: Exclude<LicensePlan, "community">,
+) {
 	return getLicenseStatus(env);
 }
 
