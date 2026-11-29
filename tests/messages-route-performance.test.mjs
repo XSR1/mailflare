@@ -120,16 +120,18 @@ test("listed owned and read-only shared mailboxes reuse authorization without a 
 	}
 });
 
-test("missing, disabled, private, invalid grants and inactive sharing remain inaccessible", async (t) => {
+test("mailbox state and grants still gate access, but legacy license state does not", async (t) => {
 	const f = await fixture(t);
+	f.message("delegated", { mailbox: "shared", user: "other" });
 	for (const mailbox of ["missing", "disabled", "private"]) {
 		assert.equal((await GET(request(`mailboxId=${mailbox}`))).status, 404);
 	}
 	f.database.db.exec("UPDATE mailbox_access SET permission = 'invalid'");
 	assert.equal((await GET(request("mailboxId=shared"))).status, 404);
 	f.database.db.exec("UPDATE mailbox_access SET permission = 'read_only'; UPDATE license_settings SET state = 'inactive'");
-	assert.equal((await GET(request("mailboxId=shared"))).status, 404);
-	assert.equal(f.started.length, 0, "denied requests never load mail or enrichment");
+	const shared = await GET(request("mailboxId=shared"));
+	assert.equal(shared.status, 200);
+	assert.deepEqual((await shared.json()).messages.map((row) => row.id), ["delegated"]);
 	f.user = null;
 	f.queries.length = 0;
 	assert.equal((await GET(request())).status, 401);

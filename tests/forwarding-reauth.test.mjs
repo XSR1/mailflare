@@ -11,12 +11,12 @@ const { app, newDatabase } = await loadApp("forwarding-reauth", `
 	export { createStepUpGrant } from "./src/lib/auth/webauthn/grants.ts";
 `, { mocks: {
 	// The API-key path is exercised as the owner of the key (id from globalThis.keyOwner).
-	"@/lib/api/admin-auth": "export async function authenticateAdminApiKey(){return {userId:globalThis.keyOwner,user:{id:globalThis.keyOwner,role:'admin',isPrimaryAdmin:true}}} export async function canManageAdminAccounts(){return true}",
+	"@/lib/api/admin-auth": "export async function authenticateAdminApiKey(){return {userId:globalThis.keyOwner,user:{id:globalThis.keyOwner,role:'admin',isPrimaryAdmin:true}}}",
 } });
 
 async function setup(t) {
 	const fixture = await newDatabase(t, `
-		INSERT INTO license_settings (id, instance_id, plan, state, updated_at) VALUES ('default', 'inst', 'team', 'active', 1);
+		INSERT INTO license_settings (id, instance_id, plan, state, updated_at) VALUES ('default', 'inst', 'community', 'inactive', 1);
 	`);
 	const hash = app.hashPassword("correct horse");
 	fixture.sqlite.prepare("INSERT INTO users (id, email, password_hash, name, role, is_primary_admin, can_manage_users, created_at) VALUES ('admin', 'admin@example.com', ?, 'Admin', 'admin', 1, 1, 1)").run(hash);
