@@ -29,9 +29,9 @@ jobs:
         run: |
           set -euo pipefail
           
-          # https://github.com/XSR1/mailflare/commit/967447de1c45c64a82efb324d14d1240eefa7271
+          # https://github.com/XSR1/mailflare/commit/278f3c72babc9326dcdfb0cbe62770e01bbb3fab
           curl -fsSL \
-            https://github.com/XSR1/mailflare/commit/967447de1c45c64a82efb324d14d1240eefa7271.patch \
+            https://github.com/XSR1/mailflare/commit/278f3c72babc9326dcdfb0cbe62770e01bbb3fab.patch \
             -o mailflare-patches.patch
 
           # git apply mailflare-patches.patch
