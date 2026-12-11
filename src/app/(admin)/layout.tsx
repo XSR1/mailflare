@@ -17,7 +17,6 @@ import { FloatingComposer } from "@/components/compose/floating-composer";
 import { MailSearchProvider } from "@/components/mail-search/mail-search-context";
 import { MailboxProvider } from "@/components/mailbox-provider";
 import { MailboxSelector } from "@/components/mailbox-selector";
-import { LicenseIndicator } from "@/components/license-indicator";
 import { AdminNav } from "@/components/admin-nav";
 import { SidebarProvider } from "@/components/sidebar-state";
 import clsx from "clsx";
@@ -96,11 +95,10 @@ export default function DashboardLayout({
                     </Button>
                   ) : null}
                 />
-                <LicenseIndicator />
                 <div className="flex shrink-0 items-center gap-1">
                   <Suspense fallback={null}><SettingsModal /></Suspense>
                   {assistant.button}
-                  <MailboxSelector />
+                <MailboxSelector />
                 </div>
               </header>
               <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -110,7 +108,7 @@ export default function DashboardLayout({
                       {children}
                       {noMatchingSettings && <p role="status" className="py-6 text-sm text-fg-muted">{t("admin.searchNoMatch")}</p>}
                     </div>
-                  </main>
+              </main>
                 </AssistantOpenContext.Provider>
                 {assistant.panel}
               </div>
