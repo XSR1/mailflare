@@ -1,5 +1,6 @@
 export type ProfileFormProps = {
-	initialResetEmail: string;
+	/** Undefined while the account is loading. */
+	initialResetEmail?: string;
 };
 
 export type ProfileFormResponse = {
@@ -8,6 +9,7 @@ export type ProfileFormResponse = {
 		timeZone: string | null;
 		resetEmail: string | null;
 		forwardingEmail: string | null;
+		canForwardEmail: boolean;
 	};
 	error?: unknown;
 };
@@ -20,6 +22,7 @@ export type AccountSettingsResponse = {
 		timeZone: string | null;
 		resetEmail: string | null;
 		forwardingEmail: string | null;
+		canForwardEmail: boolean;
 	};
 	error?: unknown;
 };

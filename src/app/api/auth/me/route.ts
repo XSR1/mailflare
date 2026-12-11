@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
+import { getDomainPlatform } from "@/lib/domains/platform";
 import { hasPrimaryDomain, userHasMailboxes } from "@/lib/user";
+import { getLicenseEntitlements } from "@/lib/licenses/service";
 import { hasCloudflareCredentials, isNodeRuntime, isVercelRuntime } from "@/lib/runtime";
 
 export async function GET(request: Request) {
@@ -11,10 +13,14 @@ export async function GET(request: Request) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
-	const setup = await Promise.all([
-		userHasMailboxes(env, user.id),
-		hasPrimaryDomain(env),
-	]).catch((): [boolean, boolean] => [false, true]);
+	const [entitlements, setup] = await Promise.all([
+		getLicenseEntitlements(env),
+		// Authentication remains valid when optional mailbox/setup metadata is unavailable.
+		Promise.all([
+			userHasMailboxes(env, user.id),
+			hasPrimaryDomain(env),
+		]).catch((): [boolean, boolean] => [false, true]),
+	]);
 	const [hasMailboxes, isSetup] = setup;
 	return NextResponse.json({
 		user: {
@@ -24,6 +30,7 @@ export async function GET(request: Request) {
 			timeZone: user.timeZone,
 			resetEmail: user.resetEmail,
 			forwardingEmail: user.forwardingEmail,
+			canForwardEmail: entitlements.canForwardEmail,
 			role: user.role,
 			isPrimaryAdmin: user.isPrimaryAdmin,
 			canManageMailboxes: user.canManageMailboxes,
@@ -40,6 +47,7 @@ export async function GET(request: Request) {
 		},
 		runtime: isNodeRuntime(env) ? "node" : isVercelRuntime(env) ? "vercel" : "cloudflare",
 		managesDns: hasCloudflareCredentials(env),
+		platform: getDomainPlatform(env),
 		hasMailboxes,
 		isSetup,
 	});

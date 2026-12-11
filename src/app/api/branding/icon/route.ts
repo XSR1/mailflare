@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import { appSettings } from "@/db/schema";
 import { APP_SETTINGS_ID } from "@/lib/branding/service";
 import { getEnvAsync } from "@/lib/cloudflare";
+import { getLicenseEntitlements } from "@/lib/licenses/service";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -21,6 +22,7 @@ async function getDefaultIcon(env: CloudflareEnv): Promise<Response> {
 
 export async function GET() {
 	const env = await getEnvAsync();
+	if (!(await getLicenseEntitlements(env)).canCustomizeBranding) return getDefaultIcon(env);
 	try {
 		const [settings] = await getDb(env)
 			.select({ iconKey: appSettings.iconKey })

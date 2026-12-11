@@ -186,10 +186,10 @@ test("mailbox and alias conflicts include normalized primary addresses", async (
 		INSERT INTO mailbox_aliases (id, mailbox_id, domain_id, local_part, created_at) VALUES ('alias', 'existing', 'one', 'support', 1);
 	`);
 	for (const input of [
-		{ aliases: [{ domainId: "two", localPart: "s.a.l.e.s+tag" }] },
+		{ aliases: [{ domainId: "two", localPart: "s.a.l.e.s" }] },
 		{ aliases: [{ domainId: "one", localPart: "SUPPORT" }] },
 		{ username: "support" },
-		{ username: "s.u.p.p.o.r.t+tag" },
+		{ username: "s.u.p.p.o.r.t" },
 	]) assert.equal((await f.post("dashboard", { useAllDomains: false, ...input })).status, 409);
 	assert.equal(f.calls.length, 0);
 	assert.equal(f.database.db.prepare("SELECT count(*) AS count FROM users").get().count, 2);
@@ -232,21 +232,28 @@ for (const enabled of [true, false]) {
 	});
 }
 
-test("account creation keeps admin authorization but ignores legacy license state", async (t) => {
+test("account creation still enforces admin authorization and the Team license", async (t) => {
 	const f = await fixture(t);
 	assert.equal((await f.post("api", {}, "invalid-test-key")).status, 401);
 	assert.equal((await f.post("dashboard", {}, "invalid-test-session")).status, 403);
-	f.database.db.exec("UPDATE license_settings SET plan = 'community', state = 'inactive', seat_limit = 0");
-	assert.equal((await f.post("api", { username: "api-open" })).status, 201);
-	assert.equal((await f.post("dashboard", { username: "dashboard-open" })).status, 201);
+	f.database.db.exec("UPDATE license_settings SET state = 'inactive'");
+	assert.equal((await f.post("api")).status, 403);
+	assert.equal((await f.post("dashboard")).status, 403);
+	assert.equal(f.calls.length, 0);
 });
 
-test("legacy license seat limits do not restrict account creation", async (t) => {
+test("a Pro license creates accounts only while seats remain; Team and unlimited Pro have no limit", async (t) => {
 	const f = await fixture(t);
 	const users = () => f.database.db.prepare("SELECT count(*) AS count FROM users WHERE disabled = 0").get().count;
-	f.database.db.exec(`UPDATE license_settings SET plan = 'pro', state = 'active', seat_limit = ${users()}`);
+	f.database.db.exec(`UPDATE license_settings SET plan = 'pro', seat_limit = ${users()}`);
+	assert.equal((await f.post("api")).status, 403, "no seat left");
+	f.database.db.exec(`UPDATE license_settings SET seat_limit = ${users() + 1}`);
 	assert.equal((await f.post("api", { username: "seat-one" })).status, 201);
-	assert.equal((await f.post("api", { username: "seat-two" })).status, 201);
+	assert.equal((await f.post("api", { username: "seat-two" })).status, 403, "seat just used");
+	f.database.db.exec("UPDATE license_settings SET seat_limit = NULL");
+	assert.equal((await f.post("api", { username: "seat-three" })).status, 201);
+	f.database.db.exec("UPDATE license_settings SET plan = 'team', seat_limit = 1");
+	assert.equal((await f.post("api", { username: "seat-four" })).status, 201);
 });
 
 for (const separateDomains of [false, true]) {

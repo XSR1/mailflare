@@ -13,14 +13,15 @@ after(() => {
 	delete globalThis.messagesRouteFixture;
 });
 const mocks = {
+	"@/lib/apps/gate": "export const appGate = (_id, handler) => handler;",
 	"@/lib/cloudflare": "export function getEnv() { return globalThis.messagesRouteFixture.env; }",
 	"@/lib/auth/cookies": "export async function getCurrentUser() { return globalThis.messagesRouteFixture.user; }",
 	"@/lib/contacts/service": "export function getContactDisplayNameMap(env, userId, addresses) { return globalThis.messagesRouteFixture.contacts(userId, addresses); }",
-	"@/lib/tracking/open-tracking": "export function getOpenCounts(env, ids) { return globalThis.messagesRouteFixture.opens(ids); }",
+	"@/lib/plugins/host": "export async function decorateMessageList(env, event) { const counts = await globalThis.messagesRouteFixture.opens(event.messages.map((message) => message.id)); return new Map([...counts].map(([id, openCount]) => [id, { tracking: { openCount } }])); }",
 };
 await build({
 	entryPoints: {
-		route: join(root, "src/app/api/messages/route.ts"),
+		route: join(root, "packages/plugin-app-email/src/routes/messages/route.ts"),
 		database: join(root, "server/runtime/sqlite-database.ts"),
 		migrate: join(root, "server/runtime/migrate.ts"),
 	},
@@ -120,18 +121,16 @@ test("listed owned and read-only shared mailboxes reuse authorization without a 
 	}
 });
 
-test("mailbox state and grants still gate access, but legacy license state does not", async (t) => {
+test("missing, disabled, private, invalid grants and inactive sharing remain inaccessible", async (t) => {
 	const f = await fixture(t);
-	f.message("delegated", { mailbox: "shared", user: "other" });
 	for (const mailbox of ["missing", "disabled", "private"]) {
 		assert.equal((await GET(request(`mailboxId=${mailbox}`))).status, 404);
 	}
 	f.database.db.exec("UPDATE mailbox_access SET permission = 'invalid'");
 	assert.equal((await GET(request("mailboxId=shared"))).status, 404);
 	f.database.db.exec("UPDATE mailbox_access SET permission = 'read_only'; UPDATE license_settings SET state = 'inactive'");
-	const shared = await GET(request("mailboxId=shared"));
-	assert.equal(shared.status, 200);
-	assert.deepEqual((await shared.json()).messages.map((row) => row.id), ["delegated"]);
+	assert.equal((await GET(request("mailboxId=shared"))).status, 404);
+	assert.equal(f.started.length, 0, "denied requests never load mail or enrichment");
 	f.user = null;
 	f.queries.length = 0;
 	assert.equal((await GET(request())).status, 401);
@@ -192,7 +191,7 @@ test("thread, schedule, tracking and contact enrichment reads overlap", async (t
 	});
 	const [message] = body.messages;
 	assert.equal(message.scheduledAt, "2033-05-18T03:33:20.000Z");
-	assert.equal(message.openCount, 3);
+	assert.equal(message.plugins.tracking.openCount, 3);
 	assert.equal(message.fromContactName, "Owner");
 	assert.equal(message.toContactName, "Friend of owner");
 	assert.equal(message.snippet, "preview");

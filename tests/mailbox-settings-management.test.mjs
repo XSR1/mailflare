@@ -17,10 +17,9 @@ await build({
 			export { createSession } from "./src/lib/auth/session.ts";
 			export { getMailboxAccessLevel, listAccessibleMailboxIds, listMailboxSenders } from "./src/lib/mailboxes/access.ts";
 			export { getAuthorizedSenderAddress } from "./src/lib/email/sender.ts";
-			export { POST as createMailbox } from "./src/app/api/mailboxes/route.ts";
-			export * as detail from "./src/app/api/mailboxes/[id]/route.ts";
-			export * as aliases from "./src/app/api/mailboxes/[id]/aliases/route.ts";
-			export * as avatar from "./src/app/api/mailboxes/[id]/avatar/route.ts";
+			export * as detail from "./packages/plugin-app-email/src/routes/mailboxes/[id]/route.ts";
+			export * as aliases from "./packages/plugin-app-email/src/routes/mailboxes/[id]/aliases/route.ts";
+			export * as avatar from "./packages/plugin-app-email/src/routes/mailboxes/[id]/avatar/route.ts";
 			export * as accountMailboxes from "./src/app/api/accounts/[id]/mailboxes/route.ts";
 		`,
 		resolveDir: root,
@@ -37,7 +36,7 @@ await build({
 	logLevel: "silent",
 });
 const { SqliteDatabase, applyMigrations, getDb, createSession, getMailboxAccessLevel, listAccessibleMailboxIds, listMailboxSenders,
-	getAuthorizedSenderAddress, createMailbox, detail, aliases, avatar, accountMailboxes } = await import(pathToFileURL(join(directory, "entry.mjs")).href);
+	getAuthorizedSenderAddress, detail, aliases, avatar, accountMailboxes } = await import(pathToFileURL(join(directory, "entry.mjs")).href);
 const context = id => ({ params: Promise.resolve({ id }) });
 
 async function fixture(t, plan = "team") {
@@ -192,25 +191,13 @@ test("owners and shared mailbox grants keep their existing settings permissions"
 	assert.equal((await f.patch("sam", "m-shared", { displayName: "Shared Updated" })).status, 200);
 });
 
-test("administrative mailbox settings are independent of legacy license state", async t => {
+test("administrative mailbox settings preserve the account license requirement", async t => {
 	for (const plan of ["community", "pro"]) {
 		const f = await fixture(t, plan);
-		assert.equal((await f.read("primary", "m-sam")).status, 200);
-		assert.equal((await f.patch("primary", "m-sam", { displayName: "Managed" })).status, 200);
+		assert.equal((await f.read("primary", "m-sam")).status, plan === "pro" ? 200 : 404);
+		assert.equal((await f.patch("primary", "m-sam", { displayName: "Licensed" })).status, plan === "pro" ? 200 : 404);
 		assert.equal((await f.patch("sam", "m-sales", { displayName: "My Sales" })).status, 200);
 	}
-});
-
-test("admins can create shared mailboxes without an active license", async t => {
-	const f = await fixture(t, "community");
-	const response = await createMailbox(f.request("primary", "/api/mailboxes", "POST", {
-		domainId: "one",
-		localPart: "licensed-free",
-		type: "shared",
-	}));
-	assert.equal(response.status, 200);
-	assert.equal((await response.json()).type, "shared");
-	assert.equal(f.sql.prepare("SELECT type FROM mailboxes WHERE local_part='licensed-free'").get().type, "shared");
 });
 
 test("administrators can manage aliases within the mailbox's domain-owner scope", async t => {
@@ -245,9 +232,9 @@ test("an alias cannot take an address another mailbox receives on all domains", 
 		UPDATE mailboxes SET use_all_domains=1 WHERE id='m-sam';
 	`);
 	const path = "/api/mailboxes/m-owner/aliases";
-	for (const localPart of ["sam", "s.am", "sam+billing"]) {
-		const taken = await aliases.POST(f.request("primary", path, "POST", { localPart, domainId: "three" }), context("m-owner"));
-		assert.equal(taken.status, 409);
+	for (const [localPart, status] of [["sam", 409], ["s.am", 409], ["sam+billing", 400]]) {
+		const refused = await aliases.POST(f.request("primary", path, "POST", { localPart, domainId: "three" }), context("m-owner"));
+		assert.equal(refused.status, status, localPart);
 	}
 	assert.equal(f.sql.prepare("SELECT count(*) AS count FROM mailbox_aliases").get().count, 0);
 	const free = await aliases.POST(f.request("primary", path, "POST", { localPart: "billing", domainId: "three" }), context("m-owner"));

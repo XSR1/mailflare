@@ -55,10 +55,10 @@ const mcpMocks = {
 		}
 		export const createMcpHandler = (factory) => factory();
 	`,
-	"@/lib/agent/tools": `export const EMAIL_TOOL_NAMES = []; export const emailToolDescriptions = { edit_draft: "" }; export const emailToolSchemas = { edit_draft: { shape: {} } }; export const runEmailTool = () => { throw new Error("not under test"); };`,
+	"@/lib/agent/tools": `export const ownMessage = () => {}; export const requireAccess = () => {}; export const EMAIL_TOOL_NAMES = []; export const emailToolDescriptions = { edit_draft: "" }; export const emailToolSchemas = { edit_draft: { shape: {} } }; export const runEmailTool = () => { throw new Error("not under test"); };`,
 	"@/lib/agent/edit-draft": `export const editAgentDraft = () => { throw new Error("not under test"); };`,
-	"@/lib/agent/approvals/utils": `export const requestAgentSend = () => { throw new Error("not under test"); }; export const getAgentSendRequest = () => { throw new Error("not under test"); };`,
-	"@/lib/email/scheduled": `export const cancelScheduledSend = () => { throw new Error("not under test"); }; export const getScheduledTime = () => { throw new Error("not under test"); };`,
+	"@/lib/agent/approvals/utils": `export const requestAgentSend = () => { throw new Error("not under test"); }; export const getAgentSendRequest = () => { throw new Error("not under test"); }; export const confirmAgentSend = () => { throw new Error("not under test"); };`,
+	"@/lib/email/scheduled": `export const scheduledMessageCondition = () => undefined; export const cancelScheduledSend = () => { throw new Error("not under test"); }; export const getScheduledTime = () => { throw new Error("not under test"); };`,
 	"@/lib/calendar/tools": `export const CALENDAR_TOOL_NAMES = []; export const calendarToolDescriptions = {}; export const calendarToolSchemas = {}; export const calendarToolScope = () => "mcp:calendar-read"; export const runCalendarTool = () => { throw new Error("not under test"); };`,
 	"./admin-tools": `export const registerAdminMcpTools = () => {};`,
 };
@@ -96,7 +96,7 @@ const owner = { id: "owner", role: "user" };
 const reader = { id: "reader", role: "user" };
 const stranger = { id: "stranger", role: "user" };
 
-/** A shared mailbox owned by `owner`, with `reader` given read-only access. */
+/** A shared mailbox owned by `owner`, with `reader` given read-only access on a Team license. */
 async function createFixture(t) {
 	const database = new SqliteDatabase(join(outDir, `${crypto.randomUUID()}.sqlite`));
 	t.after(() => database.db.close());
@@ -106,7 +106,7 @@ async function createFixture(t) {
 	for (const [id, name] of [["owner", "Olivia"], ["reader", "Ravi"], ["stranger", "Sam"]]) {
 		run("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, 'x', ?)", id, `${id}@example.com`, name, now);
 	}
-	run("INSERT INTO license_settings (id, instance_id, plan, state, updated_at) VALUES ('default', 'instance', 'community', 'inactive', ?) ON CONFLICT (id) DO UPDATE SET plan = 'community', state = 'inactive'", now);
+	run("INSERT INTO license_settings (id, instance_id, plan, state, updated_at) VALUES ('default', 'instance', 'team', 'active', ?) ON CONFLICT (id) DO UPDATE SET plan = 'team', state = 'active'", now);
 	run("INSERT INTO domains (id, user_id, hostname, zone_id, created_at) VALUES ('d1', 'owner', 'example.com', 'zone', ?)", now);
 	run("INSERT INTO mailboxes (id, user_id, domain_id, local_part, type, created_at) VALUES ('support', 'owner', 'd1', 'support', 'shared', ?)", now);
 	run("INSERT INTO mailbox_access (id, mailbox_id, user_id, permission, created_at) VALUES ('ma1', 'support', 'reader', 'read_only', ?)", now);
@@ -276,7 +276,7 @@ test("an MCP key with only mcp:read can list notes but cannot write them", async
 	addMessage("m1");
 	const own = await conversation(owner, "m1");
 	const note = await notes.addConversationNote(db, own, owner.id, { html: "<p>x</p>" });
-	const server = mcp.createMailflareMcpHandler(env, { keyId: "key", user: reader, scopes: ["mcp:read"], mailboxIds: ["support"] }, "http://localhost", "");
+	const server = await mcp.createMailflareMcpHandler(env, { keyId: "key", user: reader, scopes: ["mcp:read"], mailboxIds: ["support"] }, "http://localhost", "");
 	const call = async (name, args) => {
 		const result = await server.tools.get(name)(args);
 		return { data: JSON.parse(result.content[0].text), isError: !!result.isError };

@@ -9,6 +9,8 @@ export const adminPageTitles: Record<string, TranslationKey> = {
 	"/deliverability": "admin.nav.deliverability",
 	"/routing": "admin.nav.routing",
 	"/webhooks": "admin.nav.webhooks",
+	"/plugins": "admin.nav.plugins",
+	"/system": "admin.nav.system",
 	"/spam-filter": "admin.nav.spamFilter",
 	"/api-keys": "admin.section.apiKeysTitle",
 	"/general": "admin.nav.general",
@@ -17,5 +19,6 @@ export const adminPageTitles: Record<string, TranslationKey> = {
 	"/activity": "admin.nav.activity",
 	"/backups": "admin.nav.backups",
 	"/branding": "admin.nav.branding",
+	"/licenses": "admin.nav.licenses",
 	"/ai-usage": "admin.page.aiUsage",
 };
