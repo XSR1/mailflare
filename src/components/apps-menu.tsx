@@ -51,18 +51,6 @@ export function AppsMenu({ user }: AppsMenuProps) {
 						</Link>
 						);
 					})}
-					<hr className="my-2 border-line" />
-					<a
-						href="https://github.com/hieunc229/mailflare/discussions"
-						target="_blank"
-						rel="noopener noreferrer"
-						onClick={() => setOpen(false)}
-						className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-[#f2f6fc]"
-					>
-						<HelpCircle size={18} className="text-neutral-600" />
-						{t("account.support")}
-						<ArrowRight size={16} aria-hidden="true" className="ml-auto text-fg-muted rtl:rotate-180" />
-					</a>
 				</div>
 			)}
 		</div>
