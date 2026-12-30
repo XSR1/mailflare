@@ -40,6 +40,12 @@ export function PoweredBy({ className = "px-1" }: { className?: string }) {
 	return (
       <p className={`${className} text-[11px] text-neutral-500`}>
         {t("navigation.poweredBy")}{" "}
+        <a
+          href={`https://cowork.inc/?ref=${typeof window !== "undefined" ? location.hostname : ""}&v=${packageJson.version}`}
+          target="_blank"
+          className="hover:underline text-neutral-500"
+          rel="noreferrer"
+        >
           Mailflare v{packageJson.version}
         </a>
       </p>
