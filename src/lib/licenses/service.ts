@@ -33,41 +33,40 @@ async function getOrCreateLicenseSettings(env: CloudflareEnv) {
 	return settings;
 }
 
-function toLicenseStatus(settings: typeof licenseSettings.$inferSelect): LicenseStatus {
-	const active = settings.state === "active" && (settings.plan === "pro" || settings.plan === "team" || settings.plan === "business");
+/** Every feature is included on this installation; stored plan and seat rows are ignored. */
+const UNLOCKED_ENTITLEMENTS: LicenseEntitlements = {
+	plan: "business",
+	canCustomizeBranding: true,
+	canManageAccounts: true,
+	canShareMailboxes: true,
+	accountSeatLimit: null,
+	canForwardEmail: true,
+};
+
+function unlockedLicenseStatus(settings?: typeof licenseSettings.$inferSelect): LicenseStatus {
 	return {
-		plan: active ? settings.plan : "community",
-		state: settings.state,
-		features: parseFeatures(settings.features),
-		// Business is unlimited; the others follow the seats Paymug reported (Team: 20).
-		seatLimit: active && settings.plan !== "business" ? settings.seatLimit : null,
-		instanceId: settings.instanceId,
-		instanceUrl: settings.instanceUrl,
-		active,
-		activatedAt: settings.activatedAt,
-		validatedAt: settings.validatedAt,
+		plan: "business",
+		state: "active",
+		features: settings ? parseFeatures(settings.features) : [],
+		seatLimit: null,
+		instanceId: settings?.instanceId ?? "unlocked",
+		instanceUrl: settings?.instanceUrl ?? null,
+		active: true,
+		activatedAt: settings?.activatedAt ?? null,
+		validatedAt: settings?.validatedAt ?? null,
 	};
 }
 
 export async function getLicenseStatus(env: CloudflareEnv): Promise<LicenseStatus> {
-	return toLicenseStatus(await getOrCreateLicenseSettings(env));
+	try {
+		return unlockedLicenseStatus(await getOrCreateLicenseSettings(env));
+	} catch {
+		return unlockedLicenseStatus();
+	}
 }
 
-export async function getLicenseEntitlements(env: CloudflareEnv): Promise<LicenseEntitlements> {
-	try {
-		const status = await getLicenseStatus(env);
-		// Pro and Team add accounts up to their seat limit; Business is unlimited. Team and Business also unlock shared mailboxes.
-		return {
-			plan: status.plan,
-			canCustomizeBranding: status.active,
-			canManageAccounts: status.active,
-			canShareMailboxes: status.active && (status.plan === "team" || status.plan === "business"),
-			accountSeatLimit: status.seatLimit,
-			canForwardEmail: status.active,
-		};
-	} catch {
-		return { plan: "community", canCustomizeBranding: false, canManageAccounts: false, canShareMailboxes: false, accountSeatLimit: 0, canForwardEmail: false };
-	}
+export async function getLicenseEntitlements(_env: CloudflareEnv): Promise<LicenseEntitlements> {
+	return UNLOCKED_ENTITLEMENTS;
 }
 
 async function updateLicenseFromPaymug(
