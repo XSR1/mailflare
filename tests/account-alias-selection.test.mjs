@@ -57,7 +57,7 @@ async function fixture(t, { rules = [], failAddress, slowAddress } = {}) {
 			('pending', 'admin', 'pending.test', 'zone-pending', 'pending', 1),
 			('foreign', 'other', 'foreign.test', 'zone-foreign', 'active', 1);
 		INSERT INTO license_settings (id, instance_id, plan, state, features, updated_at)
-			VALUES ('default', 'test-instance', 'team', 'active', '[]', 1);
+			VALUES ('default', 'test-instance', 'business', 'active', '[]', 1);
 	`);
 	database.db.prepare("INSERT INTO api_keys (id, user_id, name, prefix, key_hash, key_sha256, scopes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
 		.run("key", "admin", "Test", key.prefix, key.hash, key.sha256, '["accounts"]', 1);
@@ -154,7 +154,7 @@ test("omitted settings preserve API compatibility; opting in includes future dom
 test("admin MCP forwards alias selection to the same account creation handler", async (t) => {
 	const f = await fixture(t);
 	const handlers = new Map();
-	registerAdminMcpTools({ registerTool: (name, _schema, handler) => handlers.set(name, handler) }, { scopes: ["accounts"] }, "https://mailflare.test", `Bearer ${key.fullKey}`);
+	registerAdminMcpTools({ registerTool: (name, _schema, handler) => handlers.set(name, handler) }, { scopes: ["accounts"], user: { id: "admin" } }, "https://mailflare.test", `Bearer ${key.fullKey}`);
 	const result = await handlers.get("manage_accounts")({ action: "create", data: { username: "sam", domainId: "one", password: "test-password", useAllDomains: false, aliases: [{ domainId: "two", localPart: "sales" }] } });
 	assert.equal(result.isError, false);
 	assert.equal(JSON.parse(result.content[0].text).status, 201);
@@ -242,7 +242,7 @@ test("account creation still enforces admin authorization and the Team license",
 	assert.equal(f.calls.length, 0);
 });
 
-test("a Pro license creates accounts only while seats remain; Team and unlimited Pro have no limit", async (t) => {
+test("a Pro license creates accounts only while seats remain; Team follows its seat limit; Business and unlimited Pro have no limit", async (t) => {
 	const f = await fixture(t);
 	const users = () => f.database.db.prepare("SELECT count(*) AS count FROM users WHERE disabled = 0").get().count;
 	f.database.db.exec(`UPDATE license_settings SET plan = 'pro', seat_limit = ${users()}`);
@@ -253,7 +253,9 @@ test("a Pro license creates accounts only while seats remain; Team and unlimited
 	f.database.db.exec("UPDATE license_settings SET seat_limit = NULL");
 	assert.equal((await f.post("api", { username: "seat-three" })).status, 201);
 	f.database.db.exec("UPDATE license_settings SET plan = 'team', seat_limit = 1");
-	assert.equal((await f.post("api", { username: "seat-four" })).status, 201);
+	assert.equal((await f.post("api", { username: "seat-four" })).status, 403, "team keeps its seat limit");
+	f.database.db.exec("UPDATE license_settings SET plan = 'business', seat_limit = 1");
+	assert.equal((await f.post("api", { username: "seat-five" })).status, 201);
 });
 
 for (const separateDomains of [false, true]) {

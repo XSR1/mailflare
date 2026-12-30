@@ -8,7 +8,7 @@ import type { BackupHeader, DatabaseBackupDocument } from "./types";
 
 export type PreviewOptionId = "fix-first" | "skip-app" | "restore-anyway" | "drop-fields" | "migrate-after" | "restore-list-missing" | "cancel";
 export type PreviewOption = { id: PreviewOptionId; label: string; recommended?: boolean };
-export type PreviewConflict = { id: string; appId: string | null; kind: "app-unavailable" | "newer" | "older" | "files-missing"; message: string; options: PreviewOption[] };
+export type PreviewConflict = { id: string; appId: string | null; kind: "app-unavailable" | "not-installed" | "not-included" | "newer" | "older" | "files-missing"; message: string; options: PreviewOption[] };
 export type PreviewApp = { id: string; name: string; action: "restore" | "skip"; reason: string | null; rows: number };
 export type PreviewStateChange = { id: string; backup: boolean; current: boolean };
 export type PreviewFiles = { appId: string; checked: number; missing: string[]; truncated: boolean };
@@ -38,8 +38,8 @@ export type RestoreChoices = {
 	onlyApp?: string | null;
 };
 
-export type InstalledApp = { id: string; name: string; version: string; enabled: boolean; inBuild: boolean; tables: string[]; present: string[]; migration: string | null };
-export type CurrentInstallation = { mailflare: string; apps: InstalledApp[]; plugins: { id: string; version: string; enabled: boolean }[]; fingerprint: string };
+export type InstalledApp = { id: string; name: string; version: string; enabled: boolean; inBuild: boolean; tables: string[]; present: string[]; migration: string | null; oldNames?: string[] };
+export type CurrentInstallation = { mailflare: string; apps: InstalledApp[]; plugins: { id: string; version: string; enabled: boolean; oldNames?: string[] }[]; fingerprint: string; /** Every table in the database. */ tables?: string[] };
 
 const num = (part: string) => Number.parseInt(part, 10) || 0;
 /** Negative when `a` is older than `b`; versions are dotted numbers, a missing part is 0. */
@@ -62,7 +62,8 @@ export function buildRestorePreview(input: { document: DatabaseBackupDocument; c
 	const conflicts: PreviewConflict[] = [];
 	for (const app of current.apps) {
 		const rows = app.tables.reduce((total, table) => total + (document.tables[table]?.length ?? 0), 0);
-		const fromBackup = header?.plugins.find((plugin) => plugin.id === app.id);
+		// A backup written before a plugin changed its id names it by the old one.
+		const fromBackup = header?.plugins.find((plugin) => plugin.id === app.id || app.oldNames?.includes(plugin.id));
 		if (!rows) {
 			apps.push({ id: app.id, name: app.name, action: "restore", reason: null, rows });
 			continue;
@@ -89,6 +90,21 @@ export function buildRestorePreview(input: { document: DatabaseBackupDocument; c
 			}
 		}
 	}
+	// Data whose app this build does not know at all: its tables cannot be made here.
+	const claimed = new Set(current.apps.flatMap((app) => app.tables));
+	const missing = current.tables ? Object.keys(document.tables).filter((table) => document.tables[table]?.length && !claimed.has(table) && !current.tables?.includes(table)) : [];
+	if (missing.length) {
+		const names = [...new Set(missing.map((table) => document.apps?.find((app) => app.tables.includes(table))?.name ?? "another app"))].join(", ");
+		conflicts.push({ id: "not-installed", appId: null, kind: "not-installed", message: `The backup holds data for ${names}, which is not installed here.`, options: [{ id: "fix-first", label: `Install ${names}, then restore again`, recommended: true }, { id: "restore-anyway", label: "Restore the rest without it" }, cancel] });
+	}
+	for (const app of current.apps) {
+		const chosen = app.tables.some((table) => document.excludedTables?.includes(table));
+		// Backups from before `excludedTables` show it by listing none of the app's tables.
+		const absent = document.includedTables && app.tables.length > 0 && !app.tables.some((table) => document.includedTables?.includes(table));
+		// A one-app backup leaves the others out by design and only ever restores its own.
+		if (document.scope || !app.present.length || (!chosen && !absent)) continue;
+		conflicts.push({ id: `not-included:${app.id}`, appId: app.id, kind: "not-included", message: `The backup does not include ${app.name}. Restoring may remove the ${app.name} data here (a safety copy is saved first).`, options: [{ id: "restore-anyway", label: "Restore anyway" }, cancel] });
+	}
 	if (header) {
 		if (compareVersions(header.mailflare, current.mailflare) > 0) conflicts.push({ id: "newer:core", appId: null, kind: "newer", message: `The backup was made on Mailflare ${header.mailflare}; this installation is ${current.mailflare}.`, options: [{ id: "fix-first", label: "Update Mailflare, then restore again", recommended: true }, { id: "drop-fields", label: "Restore anyway and drop the fields this version does not have" }, cancel] });
 		else if (compareVersions(header.mailflare, current.mailflare) < 0) conflicts.push({ id: "older:core", appId: null, kind: "older", message: `The backup was made on Mailflare ${header.mailflare}; this installation is ${current.mailflare}.`, options: [{ id: "migrate-after", label: "Restore, then run the pending migrations (automatic)", recommended: true }, cancel] });
@@ -100,7 +116,7 @@ export function buildRestorePreview(input: { document: DatabaseBackupDocument; c
 	}
 	const stateChanges: PreviewStateChange[] = [];
 	for (const saved of header?.plugins ?? []) {
-		const now = current.plugins.find((plugin) => plugin.id === saved.id);
+		const now = current.plugins.find((plugin) => plugin.id === saved.id || plugin.oldNames?.includes(saved.id));
 		if (now && now.enabled !== saved.enabled) stateChanges.push({ id: saved.id, backup: saved.enabled, current: now.enabled });
 	}
 	return { token: `${current.fingerprint}.${input.digest}`, createdAt: document.createdAt, header, versionsUnknown: !header, scopeApp: document.scope?.app ?? null, apps, conflicts, stateChanges, files: input.files ?? [] };

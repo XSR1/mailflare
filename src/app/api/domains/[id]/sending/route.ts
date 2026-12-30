@@ -14,13 +14,15 @@ import { clearProviderStates, readProviderState } from "@/lib/domains/provider-s
 import { getPlatformMailer } from "@/lib/domains/platform";
 import { findCloudflareSending, removeCloudflareSending } from "@/lib/domains/cloudflare-sending";
 import { connectorQuery, mailConnector } from "@/lib/mail-connectors/registry";
+import { isMailProvider } from "@/lib/mail-connectors/providers";
 import { setupDomainDnsRecord } from "@/lib/domains/dns-setup";
 import { MxConflictError } from "@/lib/domains/receiving-dns";
 import { mtaStsBlockedResponse } from "@/lib/deliverability/mta-sts-block-response";
+import { recordActivity } from "@/lib/activity/record";
 
 type Params = { params: Promise<{ id: string }> };
 
-const schema = z.object({ provider: z.enum(["none", "cloudflare", "resend", "ses", "smtp"]), replaceMx: z.boolean().optional() });
+const schema = z.object({ provider: z.string().refine((value) => isMailProvider(value, "sending")), replaceMx: z.boolean().optional() });
 
 /**
  * Chooses what sends mail for this domain. Receiving is unaffected, except that
@@ -52,6 +54,7 @@ export async function PUT(request: Request, { params }: Params) {
 		.update(domains)
 		.set({ sendingProvider: provider, sendingRequested: provider === "cloudflare" ? true : domain.sendingRequested })
 		.where(eq(domains.id, domain.id));
+	if (provider !== domain.sendingProvider) await recordActivity(env, { type: "domain.provider_changed", actorUserId: user.id, metadata: { hostname: domain.hostname, kind: "sending", provider }, request });
 
 	let warning: string | undefined;
 	if (viaCloudflare && !isManualZone(domain.zoneId)) {
@@ -85,7 +88,7 @@ export async function GET(request: Request, { params }: Params) {
 	return NextResponse.json({ cloudflare: !!cloudflare, resend, resendStatus, ses: ses === null ? null : ses.registered, sesVerified: ses?.verified ?? null }, { headers: { "Cache-Control": "no-store" } });
 }
 
-const removeSchema = z.object({ target: z.enum(["cloudflare", "resend", "ses", "smtp"]) });
+const removeSchema = z.object({ target: z.string().refine((value) => value !== "none" && isMailProvider(value, "sending")) });
 
 /** Removes the config of a provider this domain is not using. */
 export async function DELETE(request: Request, { params }: Params) {

@@ -3,12 +3,23 @@ import type { DatabaseDriverConnector, PluginDefinition } from "./types";
 
 export type * from "./types";
 export { isMissingTableError, isUniqueConstraintError } from "../../lib/database-errors";
+// What a database connector plugin needs to turn its library into an executor.
+export { lazyExecutor, normalizeParam, numberPlaceholders, toObjects } from "../../db/drivers/types";
 
 /** Checks the parts of a definition that would otherwise only fail at runtime. */
 export function definePlugin(plugin: PluginDefinition): PluginDefinition {
 	if (!/^[a-z][a-z0-9-]{1,40}$/.test(plugin.id)) throw new Error(`Invalid plugin id "${plugin.id}"`);
 	if (plugin.hooks?.["email:beforeDeliver"] && !plugin.capabilities.includes("email:transformHtml")) {
 		throw new Error(`Plugin ${plugin.id}: email:beforeDeliver needs the email:transformHtml capability`);
+	}
+	if (plugin.hooks?.["email:spamSignals"] && !plugin.capabilities.includes("messages:content")) {
+		throw new Error(`Plugin ${plugin.id}: email:spamSignals needs the messages:content capability`);
+	}
+	if (plugin.hooks?.["email:spamFeedback"] && !plugin.capabilities.includes("messages:content")) {
+		throw new Error(`Plugin ${plugin.id}: email:spamFeedback needs the messages:content capability`);
+	}
+	if (plugin.hooks?.["email:spamEngine"] && !plugin.capabilities.includes("messages:content")) {
+		throw new Error(`Plugin ${plugin.id}: email:spamEngine needs the messages:content capability`);
 	}
 	return plugin;
 }
