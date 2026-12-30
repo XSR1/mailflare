@@ -1,6 +1,6 @@
 {
 	"plugins": {
-		"app-booking": "1.0.0",
+		"app-booking": "1.1.0",
 		"app-calendar": "1.0.0",
 		"app-contacts": "1.0.0",
 		"app-drive": "1.0.0",
